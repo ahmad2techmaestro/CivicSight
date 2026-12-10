@@ -1,0 +1,61 @@
+name: CI
+on: [push, pull_request]
+jobs:
+  server:
+    runs-on: ubuntu-latest
+    defaults: { run: { working-directory: server } }
+    services:
+      redis: { image: 'redis:7-alpine', ports: ['6379:6379'] }
+      postgis:
+        image: postgis/postgis:16-3.4
+        ports: ['5432:5432']
+        env: { POSTGRES_DB: civicsight_test, POSTGRES_USER: civicsight, POSTGRES_PASSWORD: civicsight }
+    env:
+      TEST_REDIS_URL: redis://127.0.0.1:6379
+      TEST_POSTGRES_URL: postgres://civicsight:civicsight@127.0.0.1:5432/civicsight_test
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm, cache-dependency-path: server/package-lock.json }
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm audit --omit=dev --audit-level=high
+      - uses: actions/setup-python@v5
+        with: { python-version: '3.12' }
+      - name: Start analytics service (real, for Phase 6 integration tests)
+        working-directory: ai-service
+        run: |
+          pip install -r requirements.txt
+          AI_SERVICE_TOKEN=ci-analytics-token-123 CS_MODELS_DIR=/tmp/cs-models nohup python -m uvicorn app.main:app_factory --factory --port 8010 &
+          for i in $(seq 1 30); do curl -sf localhost:8010/health && break; sleep 1; done
+      - run: npm test
+        env: { TEST_ANALYTICS_URL: 'http://127.0.0.1:8010', TEST_ANALYTICS_TOKEN: ci-analytics-token-123 }
+  client:
+    runs-on: ubuntu-latest
+    defaults: { run: { working-directory: client } }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm, cache-dependency-path: client/package-lock.json }
+      - run: npm ci
+      - run: npm audit --omit=dev --audit-level=high
+      - run: npm run build
+  ai-service:
+    runs-on: ubuntu-latest
+    defaults: { run: { working-directory: ai-service } }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: '3.12', cache: pip }
+      - run: pip install -r requirements-dev.txt
+      - run: python -m pytest -q
+      - run: pip install pip-audit && pip-audit -r requirements.txt
+  docker:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: docker build -t civicsight-server server
+      - run: docker build -t civicsight-client client
+      - run: docker build -t civicsight-ai ai-service
+      - run: docker compose config -q
+        env: { JWT_ACCESS_SECRET: ci-secret-ci-secret-ci-secret-ci-1, POSTGRES_PASSWORD: ci, AI_SERVICE_TOKEN: ci-token-ci-token-1234 }

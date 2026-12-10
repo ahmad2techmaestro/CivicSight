@@ -1,0 +1,120 @@
+# Implementation checklist (tested = automated test or manual verification noted)
+## Phase 1
+- [x] Monorepo, env validation (zod), structured logging with redaction — typecheck + startup verified
+- [x] Register/login, bcrypt, lockout after 5 failures — tested
+- [x] Access JWT + refresh rotation (httpOnly cookie, hashed at rest, reuse → family revoked) — tested
+- [x] RBAC (6 roles, permission map), privilege-escalation guards, deactivation takes effect immediately — tested
+- [x] Audit log model + writes (login, register, user changes) — tested via dashboard activity
+- [x] Rate limiting, helmet, CORS allow-list, body-size limit, input validation — rate limit not covered by tests
+- [x] Swagger at /api/docs (hand-written spec for Phase 1 endpoints)
+- [x] Dashboard summary from DB aggregates; empty/not_configured states — tested
+- [x] React UI: dark/light themes, glass panels, auth pages, 14-page nav, dashboard, admin users — verified in browser (Chromium screenshot, session restore on reload)
+- [x] Docker Compose + Dockerfiles + CI workflow — written, NOT built/run (no Docker daemon in dev sandbox)
+- [ ] Client unit tests — none yet
+- [x] Socket.IO auth layer — event producers added in Phase 4
+## Phase 2
+- [x] Asset model: category, coordinates validation, condition, health score, risk, inspections, health history — tested
+- [x] Asset CRUD + filters/search/pagination (regex input escaped), delete blocked while incidents open — tested
+- [x] Inspections (inspections:write) update score/condition/risk and append history — tested
+- [x] Incident CRUD, location from asset or coordinates, status transition rules, resolvedAt — tested
+- [x] Risk rule: open critical incident raises asset risk to ≥ high; resolving restores — tested
+- [x] Maintenance tasks with human approval gate (proposed → approved only via /approve) — tested
+- [x] PostGIS mirror (asset_geo, incident_geo, GiST indexes), per-write sync, drift status, resync script — tested
+- [x] GIS API: bbox/category/risk filters, nearby (geodesic metres), DBSCAN clusters, grid hotspots, risk zones, historical window — tested against real PostGIS 3.4
+- [x] UI: Infrastructure (list/create/inspect/detail), Incidents, Maintenance, GIS map (layers, filters, popups, nearby panel) — verified in Chromium incl. production build
+- [x] Bug found & fixed during browser verification: MapLibre worker not loading under Vite (dev + prod)
+- [ ] Media upload for assets/inspections (deferred to Phase 3 with secure storage)
+- [ ] Basemap tiles could not be loaded in the dev sandbox (network); layers were verified over a blank/solid background
+- [ ] 3D digital twin: architecture only (geometry in PostGIS), not implemented
+- [ ] Client unit tests; bulk asset import; CSV/GeoJSON export
+## Phase 3
+- [x] FastAPI vision service: pluggable detector, explicit readiness states (disabled / missing_weights_path / weights_not_found / dependency_missing / model_load_failed / incompatible_labels / ready), no fake detector in the running service — pytest
+- [x] Image + video endpoints (frame sampling with OpenCV), bounding boxes, confidence, taxonomy mapping, unmapped labels reported — pytest
+- [x] EXIF GPS extraction; manual GPS override — pytest + API tests
+- [x] Severity assessment — **heuristic only** (box area + confidence), labelled as such everywhere
+- [x] Model version tracking (SHA-256 prefix of weights) stored with each detection — tested
+- [x] Secure upload: magic-byte validation in both services, size limits, server-generated storage keys, authenticated file serving with nosniff, sanitised names, no record/file stored on failure — tested
+- [x] Detection history, stats, human review, human-gated incident creation (location from reviewer/GPS/asset) — tested
+- [x] Evaluation harness (precision/recall/F1 @IoU) + report surfaced in UI; UI warns when no report — metric functions tested
+- [x] Traffic: vehicle count per frame, occupancy ratio, congestion level (uncalibrated heuristic)
+- [x] Verified end-to-end in a browser: Node → real FastAPI service → bbox overlay → confirm → incident → dashboard stats; and the not-configured path (upload disabled)
+- [ ] **Real YOLO inference NOT verified**: no weights/torch in the dev sandbox. The ultralytics adapter is tested against a stubbed `YOLO` class only. First real run must be validated by you, then evaluated with evaluate.py.
+- [ ] The E2E "ready" run used a test double behind the real HTTP service; its boxes are not real detections
+- [ ] No trained road-damage model is provided; no accuracy claim is made
+- [ ] Not implemented: accident-like event detection, per-class building/bridge/streetlight/drainage models (taxonomy + mapping exist; need suitable weights), object tracking across video frames, streaming video, S3 storage backend (interface exists)
+## Phase 4
+- [x] BullMQ queues (detect, notify) on Redis with retry/backoff; inline fallback when REDIS_URL is unset, reported honestly in /api/live/status and the UI — tested against real Redis
+- [x] Async detection jobs with persisted status lifecycle (queued/processing/completed/failed) and real error text; readiness checked before queueing; permanent errors not retried — tested
+- [x] Socket.IO: JWT handshake, inactive users rejected, rooms (all / role / user), Redis adapter, drop at token expiry + client refresh/reconnect — tested with socket.io-client
+- [x] Notifications: persisted per user, role-targeted alert rules, 1 h dedupe for risk escalation, read isolation, unread count, read-all — tested
+- [x] Live Monitoring + Notifications pages, bell with unread badge, toasts, Detection Studio shows queued/processing/failed — verified in Chromium (socket online → toast → bell 1 → feed → mark read → 0)
+- [ ] Multi-instance fan-out through the Redis adapter is configured but only tested with one API instance
+- [ ] Redis outage while running is not specially handled beyond BullMQ/ioredis reconnects
+- [ ] No notification preferences/email/SMS/push channels; no escalation timers
+- [ ] Live feed is not role-filtered (titles only; shown to anyone with dashboard:read)
+- [ ] Docker/compose still not built here; no load testing of queue throughput
+- [ ] Client unit tests still absent
+## Phase 5
+- [x] Adapter interface with explicit states (configured / not_configured / disabled), source catalogue incl. not-integrated sources with reasons — tested
+- [x] Open-Meteo weather, air quality, flood; OSM Overpass; data.gov.in — client, normalisation, timeouts, size caps, bad-shape handling — tested against a local stub upstream
+- [x] Provenance on every record (source, URL without credentials, licence, attribution, retrieved + data timestamps, modelled flag); API key never stored or returned — tested
+- [x] Failures (HTTP error, bad shape, unreachable, disabled, no key, no data) return truthful errors and store nothing — tested
+- [x] Cache (30 min, per adapter+place+params); explicit refresh
+- [x] Dataset import (CSV/JSON): provenance required, binary/nested/`$`-column/oversize/future-date/non-http URL rejected — tested
+- [x] Verification workflow (manager-only), rejected evidence excluded from context; per-role permissions — tested
+- [x] Incident context: rainfall/temperature facts from linked weather evidence, flags, disclaimer, missing-evidence list — tested
+- [x] Research & Evidence UI verified in Chromium (sources, not-configured state, fetch linked to incident, context flag, provenance modal, verify) using a local stub upstream
+- [ ] **Live calls to Open-Meteo / Overpass / data.gov.in NOT verified** (sandbox egress blocked). Response shapes follow their public docs as I know them; confirm on a networked deployment
+- [ ] Heavy-rain flag uses a fixed 64.5 mm/24 h reference constant — not region-calibrated
+- [ ] Not integrated: IMD, CPCB feeds, Bhuvan, India-WRIS, MoRTH, Copernicus Data Space (use import). Flood/AQ are model output, not gauge/station data
+- [ ] No scheduled refresh / freshness monitoring, no rainfall-vs-incident statistics (only per-incident facts), no PDF/document evidence upload
+- [ ] Overpass/Open-Meteo public instances have usage limits; no rate limiter or backoff beyond the cache
+## Phase 6
+- [x] Python analytics service: health forecast, incident trend, anomaly detection, geo-risk, next-score model — 19 new pytest tests on synthetic data with known ground truth (recovers slope, interval covers truth, outlier ranked first, hotspot found, trend/no-trend, random walk rejected by deploy gate, deterministic version, bad version rejected)
+- [x] Node orchestration, ModelRun + Prediction history, outcome tracking and accuracy endpoint — 14 integration tests against the REAL Python service
+- [x] Predictions never written to observed history; insufficient-data results never stored; demo data excluded by default
+- [x] Per-feature data requirements surfaced in `/api/predictive/dataset` and the UI
+- [x] Predictive Intelligence page verified in Chromium against seeded synthetic data (priorities, forecasts, trend, geo backtest, training attempt, history)
+- [ ] **No accuracy claim is possible yet**: stored forecasts need later real inspections to be scored. Until then the UI says "no evaluated predictions"
+- [ ] Forecasts are linear extrapolations; real deterioration is non-linear and repair-driven. Inspector subjectivity and sparse inspections are not modelled
+- [ ] The trained model was only exercised on synthetic data; whether it ever beats baselines on your real inspections is unknown (the gate protects against deploying it if it does not)
+- [ ] Geo-risk and anomaly flags reflect reporting effort and coverage as well as true risk
+- [ ] XGBoost/PyTorch not used (by design); no hyperparameter search, no drift monitoring, no scheduled retraining
+- [ ] Incident-to-asset linkage affects anomaly/priority inputs; unlinked incidents are ignored there
+- [ ] Model artifacts need a persistent volume in production (compose volume `ai_models` added; untested)
+## Phase 7
+- [x] Knowledge base: ingest (.txt/.md/text) with provenance + licence, BM25 retrieval, optional embeddings hybrid, citations — 7 tests
+- [x] LangGraph supervisor + 9 specialist roles, checkpoint/resume, finding classification and guardrails — 10 tests (1 skipped on FerretDB)
+- [x] Human-in-the-loop: proposals only; approve/reject permission-gated; maintenance proposals stay `proposed`; audit-logged
+- [x] Optional LLM narrative validated against findings (tested with a stub LLM server); `not_configured` state when no key
+- [x] Agentic AI Center UI verified in Chromium (knowledge add/search, investigation, classified findings, gaps, approval)
+- [ ] Real LLM provider never called (sandbox has no key/network): the Anthropic Messages request shape is unverified against the live API
+- [ ] Concurrent-approval atomicity is implemented as a conditional single-document update (atomic on MongoDB) but its race test is skipped on FerretDB; verify on real MongoDB
+- [ ] Supervisor routing is deterministic keyword intent, not an LLM planner. Findings logic is rule-based; "probable explanations" are association-only
+- [ ] Traffic agent only reads detector counts from sampled frames; no real traffic data. Detection agent relies on reviewed detections
+- [x] Knowledge accepts text-based PDFs (pdf.js text layer; scanned PDFs refused with 422, no OCR) — tested
+- [ ] Knowledge: no Word extraction, no semantic reranking, embeddings path tested with a stub only; a fresh knowledge base gives no guideline citations
+- [x] Agent runs are rate-limited per user (Phase 8); queued mode (`investigate` BullMQ queue) tested against real Redis (phase7q)
+- [ ] Mobile layout of the investigation dialog not reviewed
+## Phase 8
+- [x] PDF reports (investigation, asset, portfolio) — API tests + browser download verified; RBAC and audit logging tested
+- [x] Security tests (10): headers, NoSQL injection, forged/escalated tokens, RBAC matrix, error leakage, body limits, cookie flags, per-user rate limit
+- [x] Fixed during testing: oversized body returned 500 instead of 413
+- [x] Backup/restore scripts; PostGIS dump→restore round trip verified (needs postgis extension created first)
+- [x] DB indexes for list/sort queries; nginx security headers; CI audits + docker build job
+- [ ] Docker images were NEVER built: the sandbox cannot pull base images. The CI `docker` job is the first real build
+- [ ] `mongodump`/`mongorestore` path of the scripts is untested (tools unavailable here); syntax-checked only
+- [ ] Load test numbers are not valid: sandbox DB (FerretDB) gave ~2 req/s on list endpoints, so no capacity claim is made; index benefit unmeasured
+- [ ] No external penetration test, MFA, email verification, malware scanning or tamper-evident audit log (see docs/SECURITY.md)
+- [x] PDF reports render Latin and Devanagari (Noto Sans fonts bundled via npm, visually checked). Other scripts (e.g. Tamil, Arabic, CJK) are not covered; no charts/maps in PDFs
+- [ ] Live external APIs, real YOLO inference and real LLM calls remain unverified (earlier phases)
+
+## Phase 18 (extras)
+- [x] Analytics: 7D/30D/3M/6M/12M range (server caps at 365 days) and Export CSV from stored records (formula-injection guarded); verified in Chromium
+- [x] Notifications: Mark all read returns the ids it changed; `POST /notifications/mark-unread` undoes them (own notifications only); Undo toast verified in Chromium — tested
+- [x] Citizen photo upload (3 per report, 5 MB, JPEG/PNG/WebP by magic bytes, 24 h window, private storage, staff-only viewer) — 3 tests + browser round trip
+- [x] MQTT bridge (optional `MQTT_URL`): shared ingest path with HTTP, per-key rate limit, 64 KB cap, status endpoint and Devices-page chip — 3 tests against a real in-process broker (aedes)
+- [ ] MQTT not tested with a production broker, TLS, ACLs or real devices; payload key is the only credential
+- [ ] Photos: EXIF not stripped, no malware or content scanning, no face blurring
+- [ ] Undo exists only for Mark all read; other actions have no undo
+- [x] Modals are portalled to <body> (they were hidden under the floating dock); assistant panel redesigned (greeting, chips, voice input where the browser supports it)

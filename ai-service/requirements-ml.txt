@@ -1,0 +1,4 @@
+# Optional: required only for the `ultralytics` detector backend (YOLO weights you are licensed to use).
+-r requirements.txt
+ultralytics>=8.2
+torch>=2.2

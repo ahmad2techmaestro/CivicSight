@@ -1,0 +1,65 @@
+# Phase 6: mongo + postgis + redis + ai-service + server + client. Redis backs BullMQ jobs and the Socket.IO adapter.
+services:
+  mongo:
+    image: mongo:7
+    volumes: [mongo_data:/data/db]
+    healthcheck: { test: ["CMD", "mongosh", "--quiet", "--eval", "db.adminCommand('ping')"], interval: 10s, retries: 6 }
+  qdrant:
+    image: qdrant/qdrant:v1.12.4
+    profiles: [vector]                      # off by default; the platform works without it (keyword search, plus in-process vectors if embeddings are set)
+    volumes: [qdrant_data:/qdrant/storage]
+  redis:
+    image: redis:7-alpine
+    command: ["redis-server", "--appendonly", "yes"]
+    volumes: [redis_data:/data]
+    healthcheck: { test: ["CMD", "redis-cli", "ping"], interval: 10s, retries: 6 }
+  postgis:
+    image: postgis/postgis:16-3.4
+    healthcheck: { test: ["CMD-SHELL", "pg_isready -U civicsight"], interval: 10s, retries: 6 }
+    environment: { POSTGRES_DB: civicsight, POSTGRES_USER: civicsight, POSTGRES_PASSWORD: "${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD}" }
+    volumes: [pg_data:/var/lib/postgresql/data]
+  ai-service:
+    build: ./ai-service            # add `args: { ML: "1" }` and mount weights to enable YOLO inference
+    environment:
+      CS_MODELS_DIR: /app/models
+      AI_SERVICE_TOKEN: "${AI_SERVICE_TOKEN:?set AI_SERVICE_TOKEN (>=16 chars)}"
+      CS_DETECTOR_BACKEND: "${CS_DETECTOR_BACKEND:-disabled}"
+      CS_MODEL_WEIGHTS: "${CS_MODEL_WEIGHTS:-}"
+      CS_MODELS: "${CS_MODELS:-}"
+    # no published port: only the API server talks to it
+  server:
+    build: ./server
+    depends_on: { mongo: { condition: service_healthy }, postgis: { condition: service_healthy }, redis: { condition: service_healthy }, ai-service: { condition: service_started } }
+    volumes: [uploads:/app/uploads]
+    environment:
+      MONGODB_URI: mongodb://mongo:27017/civicsight
+      AI_SERVICE_URL: http://ai-service:8000
+      AI_SERVICE_TOKEN: "${AI_SERVICE_TOKEN}"
+      UPLOAD_DIR: /app/uploads
+      REDIS_URL: redis://redis:6379
+      POSTGRES_URL: postgres://civicsight:${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD}@postgis:5432/civicsight
+      JWT_ACCESS_SECRET: "${JWT_ACCESS_SECRET:?set JWT_ACCESS_SECRET (>=32 chars)}"
+      LLM_API_KEY: "${LLM_API_KEY:-}"          # optional; agents run without it
+      LLM_MODEL: "${LLM_MODEL:-}"
+      EMBEDDINGS_URL: "${EMBEDDINGS_URL:-}"      # optional: OpenAI-compatible /v1/embeddings; vector search needs it
+      EMBEDDINGS_MODEL: "${EMBEDDINGS_MODEL:-}"
+      EMBEDDINGS_API_KEY: "${EMBEDDINGS_API_KEY:-}"
+      QDRANT_URL: "${QDRANT_URL:-}"              # optional: set to http://qdrant:6333 after `docker compose --profile vector up`
+      QDRANT_API_KEY: "${QDRANT_API_KEY:-}"
+      QDRANT_COLLECTION: "${QDRANT_COLLECTION:-civicsight_knowledge}"
+      DATA_GOV_IN_API_KEY: "${DATA_GOV_IN_API_KEY:-}"   # optional: free key from data.gov.in; without it that source shows "not configured"
+      MQTT_URL: "${MQTT_URL:-}"                  # optional: e.g. mqtt://broker:1883
+      MQTT_USERNAME: "${MQTT_USERNAME:-}"
+      MQTT_PASSWORD: "${MQTT_PASSWORD:-}"
+      MQTT_TOPIC: "${MQTT_TOPIC:-}"
+      API_RATE_LIMIT: "${API_RATE_LIMIT:-}"
+      AUTH_RATE_LIMIT: "${AUTH_RATE_LIMIT:-}"
+      CLIENT_ORIGIN: "${CLIENT_ORIGIN:-http://localhost:8080}"
+      NODE_ENV: production
+      COOKIE_SECURE: "${COOKIE_SECURE:-false}"
+    ports: ["4000:4000"]
+  client:
+    build: ./client
+    depends_on: [server]
+    ports: ["8080:80"]
+volumes: { qdrant_data: {}, mongo_data: {}, pg_data: {}, redis_data: {}, uploads: {}, ai_models: {} }
