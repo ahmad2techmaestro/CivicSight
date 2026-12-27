@@ -42,7 +42,7 @@ import { openapi } from './openapi.js';
 export function createApp() {
   const app = express();
   app.disable('x-powered-by');
-  app.set('trust proxy', 1);
+  app.set('trust proxy', env.TRUST_PROXY);
   // This is a JSON API: lock the CSP down everywhere except the Swagger UI page, which needs inline assets.
   app.use(helmet({ contentSecurityPolicy: { directives: { defaultSrc: ["'none'"], frameAncestors: ["'none'"] } }, referrerPolicy: { policy: 'no-referrer' }, crossOriginResourcePolicy: { policy: 'same-site' } }));
   app.use(cors({ origin: env.CLIENT_ORIGIN.split(','), credentials: true }));

@@ -101,4 +101,4 @@ CI runs on every push (see `.github/workflows/ci.yml`).
 
 ## Documentation
 
-[Setup](docs/SETUP.md) · [Architecture](docs/ARCHITECTURE.md) · [Features](docs/FEATURES.md) · [Security](docs/SECURITY.md) · [Deployment](docs/DEPLOYMENT.md)
+[Setup](docs/SETUP.md) · [Architecture](docs/ARCHITECTURE.md) · [Features](docs/FEATURES.md) · [Security](docs/SECURITY.md) · [Deployment](docs/DEPLOYMENT.md) · [Free-tier hosting](docs/DEPLOY-FREE.md)

@@ -10,6 +10,10 @@ const schema = z.object({
   AI_SERVICE_TOKEN: z.string().min(16).optional(),
   AI_SERVICE_TIMEOUT_MS: z.coerce.number().default(120000),
   UPLOAD_DIR: z.string().default('./uploads'),
+  // 'fs' keeps files on local disk. 'gridfs' stores them in MongoDB, for hosts with an ephemeral disk (e.g. Render free).
+  STORAGE_DRIVER: z.enum(['fs', 'gridfs']).default('fs'),
+  // Number of reverse proxies in front of the API (used for client IP and rate limits). 1 = a single proxy.
+  TRUST_PROXY: z.coerce.number().int().min(0).max(5).default(1),
   MAX_IMAGE_MB: z.coerce.number().default(15),
   MAX_VIDEO_MB: z.coerce.number().default(200),
   REDIS_URL: z.string().optional(),

@@ -1,0 +1,40 @@
+# Render Blueprint: API and analytics service on the free plan.
+# MongoDB lives on Atlas, PostGIS on Neon, and the web client on Vercel. See docs/DEPLOY.md.
+services:
+  - type: web
+    name: civicsight-api
+    runtime: docker
+    plan: free
+    region: singapore
+    dockerfilePath: ./server/Dockerfile
+    dockerContext: ./server
+    healthCheckPath: /api/health/live
+    autoDeploy: true
+    envVars:
+      - { key: NODE_ENV, value: production }
+      - { key: COOKIE_SECURE, value: "true" }
+      - { key: ALLOW_PUBLIC_REGISTRATION, value: "false" }   # staff accounts are created by an admin; the citizen portal stays public
+      - { key: STORAGE_DRIVER, value: gridfs }                # the free plan has no persistent disk, so files go to MongoDB
+      - { key: TRUST_PROXY, value: "2" }                      # Vercel, then Render
+      - { key: MAX_IMAGE_MB, value: "8" }                     # files share the 512 MB Atlas free quota
+      - { key: MAX_VIDEO_MB, value: "30" }
+      - { key: JWT_ACCESS_SECRET, generateValue: true }
+      - { key: MONGODB_URI, sync: false }                     # Atlas connection string
+      - { key: POSTGRES_URL, sync: false }                    # Neon connection string (PostGIS)
+      - { key: CLIENT_ORIGIN, sync: false }                   # your Vercel URL, e.g. https://civicsight.vercel.app
+      - { key: AI_SERVICE_URL, sync: false }                  # public URL of civicsight-ai
+      - { key: AI_SERVICE_TOKEN, sync: false }                # same value as on civicsight-ai (16+ characters)
+  - type: web
+    name: civicsight-ai
+    runtime: docker
+    plan: free
+    region: singapore
+    dockerfilePath: ./ai-service/Dockerfile
+    dockerContext: ./ai-service
+    healthCheckPath: /health
+    autoDeploy: true
+    envVars:
+      - { key: PORT, value: "8000" }
+      - { key: CS_MODELS_DIR, value: /tmp/models }            # ephemeral on the free plan
+      - { key: CS_DETECTOR_BACKEND, value: disabled }         # no detection weights are bundled
+      - { key: AI_SERVICE_TOKEN, sync: false }
