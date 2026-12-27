@@ -17,6 +17,7 @@ const INVALIDATE: Record<string, string[]> = {
  *  expiry, so we refresh the token first and reconnect rather than staying on a stale identity. */
 export function startRealtime(qc: QueryClient) {
   if (socket) return;
+  if (import.meta.env.VITE_REALTIME === 'off') return;   // hosts without WebSocket support (e.g. API on Vercel functions): stay in the offline state, no retry loop
   const live = useLive.getState();
   live.setStatus('connecting');
   socket = io({ path: '/socket.io', transports: ['websocket', 'polling'], auth: (cb) => cb({ token: useAuth.getState().accessToken }), reconnectionDelay: 1000, reconnectionDelayMax: 15000 });

@@ -1,0 +1,7 @@
+ai-service
+docs
+scripts
+.github
+**/node_modules
+**/tests
+**/coverage

@@ -1,8 +1,15 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
+  "framework": null,
+  "installCommand": "npm --prefix server ci && npm --prefix client ci",
+  "buildCommand": "npm run build",
+  "outputDirectory": "client/dist",
+  "functions": {
+    "api/index.mjs": { "maxDuration": 60, "includeFiles": "server/dist/**" }
+  },
+  "regions": ["bom1"],
   "rewrites": [
-    { "source": "/api/:path*", "destination": "https://REPLACE-ME.invalid/api/:path*" },
-    { "source": "/socket.io/:path*", "destination": "https://REPLACE-ME.invalid/socket.io/:path*" },
+    { "source": "/api/:path*", "destination": "/api/index" },
     { "source": "/(.*)", "destination": "/index.html" }
   ],
   "headers": [
