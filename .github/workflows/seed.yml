@@ -1,0 +1,44 @@
+# Manual one-off: create the first super admin (and optionally demo data) in the
+# production database, without needing a laptop. Run it from the Actions tab.
+# Secrets used (Settings > Secrets and variables > Actions): MONGODB_URI,
+# SEED_ADMIN_EMAIL, SEED_ADMIN_PASSWORD (min 10 chars). Delete them afterwards.
+name: Seed production
+
+on:
+  workflow_dispatch:
+    inputs:
+      action:
+        description: What to seed
+        type: choice
+        default: admin
+        options: [admin, admin-and-demo]
+
+permissions:
+  contents: read
+
+jobs:
+  seed:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: server
+    env:
+      MONGODB_URI: ${{ secrets.MONGODB_URI }}
+      SEED_ADMIN_EMAIL: ${{ secrets.SEED_ADMIN_EMAIL }}
+      SEED_ADMIN_PASSWORD: ${{ secrets.SEED_ADMIN_PASSWORD }}
+      # Required by env validation; not used by the seed scripts.
+      JWT_ACCESS_SECRET: seed-only-placeholder-not-used-0123456789
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: server/package-lock.json
+      - run: npm ci
+      - name: Check secrets are set
+        run: |
+          [ -n "$MONGODB_URI" ] && [ -n "$SEED_ADMIN_EMAIL" ] && [ -n "$SEED_ADMIN_PASSWORD" ] || { echo "Add MONGODB_URI, SEED_ADMIN_EMAIL and SEED_ADMIN_PASSWORD as repository secrets first."; exit 1; }
+      - run: npm run seed:admin
+      - if: ${{ inputs.action == 'admin-and-demo' }}
+        run: npm run seed:demo
